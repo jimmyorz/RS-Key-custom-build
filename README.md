@@ -4,7 +4,7 @@ Unofficial firmware builder for [RS-Key](https://github.com/TheMaxMur/RS-Key). B
 
 ## Usage
 
-1. Open [Actions → Build RS-Key Firmware](https://github.com/jimmyorz/rs-key-custom-build/actions/workflows/build.yml).
+1. Open [Actions → Build RS-Key Firmware](https://github.com/jimmyorz/RS-Key-custom-build/actions/workflows/build.yml).
 2. Choose **Run workflow**, branch **main**.
 3. Enter `latest` for the latest stable release, or an exact stable tag such as `v0.5.0`.
 4. Choose a board and feature options, then run.
@@ -103,8 +103,8 @@ Cargo.lock
 
 ```sh
 shasum -a 256 -c SHA256SUMS
-gh attestation verify firmware.uf2 --repo jimmyorz/rs-key-custom-build
-gh attestation verify firmware.elf --repo jimmyorz/rs-key-custom-build
+gh attestation verify firmware.uf2 --repo jimmyorz/RS-Key-custom-build
+gh attestation verify firmware.elf --repo jimmyorz/RS-Key-custom-build
 ```
 
 All checksum and attestation checks must succeed. GitHub CLI is needed only for provenance verification (install with `brew install gh` if needed). The checksum manifest covers the original build files; the provenance bundle is added afterwards and is verified cryptographically by GitHub CLI. This proves our build identity, not the official upstream release signature.
