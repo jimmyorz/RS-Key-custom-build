@@ -9,11 +9,11 @@ on:
       board:
         description: Target board
         type: choice
-        default: xiao
+        default: Seeed XIAO RP2350
         options:
-          - xiao
-          - pico2
-          - zero
+          - Seeed XIAO RP2350
+          - Raspberry Pi Pico 2
+          - Waveshare RP2350-Zero
       strict_config:
         description: Strict configuration writes
         type: boolean
@@ -61,10 +61,23 @@ jobs:
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       commit: ${{ steps.resolve.outputs.commit }}
+      board: ${{ steps.board.outputs.id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Select board configuration
+        id: board
+        env:
+          BOARD_SELECTION: ${{ inputs.board || 'Seeed XIAO RP2350' }}
+        run: |
+          case "$BOARD_SELECTION" in
+            'Seeed XIAO RP2350') id=xiao ;;
+            'Raspberry Pi Pico 2') id=pico2 ;;
+            'Waveshare RP2350-Zero') id=zero ;;
+            *) echo "Unsupported board: $BOARD_SELECTION" >&2; exit 1 ;;
+          esac
+          echo "id=$id" >> "$GITHUB_OUTPUT"
       - name: Validate scripts
         run: bash -n scripts/resolve.sh scripts/build.sh scripts/verify.sh
       - name: Resolve signed stable tag
@@ -76,7 +89,7 @@ jobs:
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa
       - name: Build and validate
         env:
-          BOARD_ID: ${{ inputs.board || 'xiao' }}
+          BOARD_ID: ${{ steps.board.outputs.id }}
           STRICT_CONFIG: ${{ github.event_name == 'push' || inputs.strict_config }}
           STRONG_PIN: ${{ github.event_name == 'push' || inputs.strong_pin }}
           PQC: ${{ inputs.pqc == true }}
@@ -87,7 +100,7 @@ jobs:
         run: bash scripts/build.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: rs-key-${{ steps.resolve.outputs.tag }}-${{ inputs.board || 'xiao' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: rs-key-${{ steps.resolve.outputs.tag }}-${{ steps.board.outputs.id }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
@@ -101,7 +114,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: rs-key-${{ needs.build.outputs.tag }}-${{ inputs.board || 'xiao' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: rs-key-${{ needs.build.outputs.tag }}-${{ needs.build.outputs.board }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: dist
       - run: cd dist && sha256sum -c SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
@@ -134,7 +147,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
-          BOARD_ID: ${{ inputs.board }}
+          BOARD_ID: ${{ needs.build.outputs.board }}
         run: |
           cd dist
           sha256sum -c SHA256SUMS
