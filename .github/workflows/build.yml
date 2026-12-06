@@ -57,6 +57,9 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
       commit: ${{ steps.resolve.outputs.commit }}
       board: ${{ steps.board.outputs.id }}
+      raw_name: ${{ steps.package.outputs.raw_name }}
+      verified_name: ${{ steps.package.outputs.verified_name }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -93,25 +96,50 @@ jobs:
           FIPS: ${{ inputs.fips == true }}
           REBUILD: ${{ inputs.rebuild }}
         run: bash scripts/build.sh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Package build ZIP
+        id: package
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+          BOARD_ID: ${{ steps.board.outputs.id }}
+        run: |
+          set -euo pipefail
+          base="rs-key-$TAG-$BOARD_ID"
+          raw="$base-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
+          verified="$base-verified-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
+          (cd dist && zip -q -r "../$raw" .)
+          unzip -tq "$raw"
+          printf 'raw_name=%s\nverified_name=%s\n' "$raw" "$verified" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
         with:
-          name: rs-key-${{ steps.resolve.outputs.tag }}-${{ steps.board.outputs.id }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/
+          path: ${{ steps.package.outputs.raw_name }}
+          archive: false
           if-no-files-found: error
           retention-days: 30
   attest:
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     permissions:
       contents: read
       id-token: write
       attestations: write
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: rs-key-${{ needs.build.outputs.tag }}-${{ needs.build.outputs.board }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist
-      - run: cd dist && sha256sum -c SHA256SUMS
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: incoming
+          skip-decompress: true
+      - name: Extract and check build ZIP
+        env:
+          ZIP_NAME: ${{ needs.build.outputs.raw_name }}
+        run: |
+          set -euo pipefail
+          unzip -tq "incoming/$ZIP_NAME"
+          unzip -q "incoming/$ZIP_NAME" -d dist
+          cd dist
+          sha256sum -c SHA256SUMS
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         id: attest
         with:
@@ -120,10 +148,18 @@ jobs:
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: cp "$BUNDLE" dist/build-provenance.intoto.jsonl
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      - name: Package verified ZIP
+        env:
+          ZIP_NAME: ${{ needs.build.outputs.verified_name }}
+        run: |
+          set -euo pipefail
+          (cd dist && zip -q -r "../$ZIP_NAME" .)
+          unzip -tq "$ZIP_NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
         with:
-          name: verified-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist/
+          path: ${{ needs.build.outputs.verified_name }}
+          archive: false
           if-no-files-found: error
           retention-days: 30
   release:
@@ -134,20 +170,25 @@ jobs:
       contents: write
       attestations: read
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: verified-${{ github.run_id }}-${{ github.run_attempt }}
-          path: dist
+          artifact-ids: ${{ needs.attest.outputs.artifact_id }}
+          path: incoming
+          skip-decompress: true
       - name: Verify and create draft release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
           BOARD_ID: ${{ needs.build.outputs.board }}
+          ZIP_NAME: ${{ needs.build.outputs.verified_name }}
         run: |
+          set -euo pipefail
+          unzip -tq "incoming/$ZIP_NAME"
+          unzip -q "incoming/$ZIP_NAME" -d dist
           cd dist
           sha256sum -c SHA256SUMS
           gh attestation verify firmware.uf2 --repo "$GITHUB_REPOSITORY"
           gh attestation verify firmware.elf --repo "$GITHUB_REPOSITORY"
           release="custom-$TAG-$BOARD_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           printf 'Unofficial custom build. See build-info.json and upstream-source.tar.gz. No hardware testing or Secure Boot signing was performed.\n' > notes.txt
-          gh release create "$release" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "$release" --notes-file notes.txt firmware.uf2 firmware.elf SHA256SUMS build-info.json partition-table.json build-report.txt upstream-source.tar.gz UPSTREAM-LICENSE flake.lock Cargo.lock build-provenance.intoto.jsonl
+          gh release create "$release" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "$release" --notes-file notes.txt "../incoming/$ZIP_NAME"
