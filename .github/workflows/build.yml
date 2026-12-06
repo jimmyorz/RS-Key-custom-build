@@ -46,11 +46,6 @@ on:
         description: Create a draft GitHub Release after verification
         type: boolean
         default: false
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/build.yml'
-      - 'scripts/**'
 permissions: {}
 jobs:
   build:
@@ -69,7 +64,7 @@ jobs:
       - name: Select board configuration
         id: board
         env:
-          BOARD_SELECTION: ${{ inputs.board || 'Seeed XIAO RP2350' }}
+          BOARD_SELECTION: ${{ inputs.board }}
         run: |
           case "$BOARD_SELECTION" in
             'Seeed XIAO RP2350') id=xiao ;;
@@ -84,19 +79,19 @@ jobs:
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUESTED_VERSION: ${{ inputs.version || 'v0.5.0' }}
+          REQUESTED_VERSION: ${{ inputs.version }}
         run: bash scripts/resolve.sh
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa
       - name: Build and validate
         env:
           BOARD_ID: ${{ steps.board.outputs.id }}
-          STRICT_CONFIG: ${{ github.event_name == 'push' || inputs.strict_config }}
-          STRONG_PIN: ${{ github.event_name == 'push' || inputs.strong_pin }}
+          STRICT_CONFIG: ${{ inputs.strict_config }}
+          STRONG_PIN: ${{ inputs.strong_pin }}
           PQC: ${{ inputs.pqc == true }}
           ALWAYS_UV: ${{ inputs.always_uv == true }}
           STRICT_UP: ${{ inputs.strict_up == true }}
           FIPS: ${{ inputs.fips == true }}
-          REBUILD: ${{ github.event_name == 'push' || inputs.rebuild }}
+          REBUILD: ${{ inputs.rebuild }}
         run: bash scripts/build.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
