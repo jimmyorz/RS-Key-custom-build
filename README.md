@@ -8,8 +8,8 @@ Unofficial firmware builder for [RS-Key](https://github.com/TheMaxMur/RS-Key). B
 2. Choose **Run workflow**, branch **main**.
 3. Enter `latest` for the latest stable release, or an exact stable tag such as `v0.5.0`.
 4. Choose a board and feature options, then run.
-5. Only after **all required jobs succeed**, download the artifact named `verified-<run-id>-<attempt>`. The earlier build artifact is not the final attested package.
-6. Extract, verify checksums, and verify provenance before flashing. If publish is checked, a **draft** Release is created; review and publish manually if desired.
+5. After the build and attestation jobs succeed, download the ZIP whose filename contains `-verified-` from the run's **Artifacts** section. The earlier ZIP is an intermediate build package.
+6. Extract the verified ZIP once, check its contents and verify the firmware before flashing. If publish is checked, a **draft** Release containing the same verified ZIP is created; review and publish manually if desired.
 
 No fork synchronization or local compiler is needed. Review upstream release notes before each update.
 
@@ -40,17 +40,66 @@ The storage layout is fixed at 1 MiB firmware / 896 KiB KVMAIN / 128 KiB KVCNT f
 
 No no-touch, fake key, debug benchmark, Secure Boot signing or OTP provisioning options are exposed. TrustZone and the upstream partitioned image builder are retained. The upstream signed annotated tag must be verified by GitHub and resolve to the fetched commit; this is not independent local PGP verification.
 
-## Outputs
+## Output packages
 
-- firmware.uf2 — unsigned flash image.
-- firmware.elf — unsigned partitioned executable, for inspection or future local signing.
-- SHA256SUMS — checksums.
-- build-info.json — source, commit, settings and run identity.
-- partition-table.json and build-report.txt — static image checks.
-- upstream-source.tar.gz, UPSTREAM-LICENSE, flake.lock, Cargo.lock — corresponding source and pinned dependency references.
-- build-provenance.intoto.jsonl — GitHub attestation for ELF and UF2.
+Every successful build and attestation produces two explicitly named ZIP files. They are uploaded as-is, not wrapped in a second ZIP archive.
 
-On macOS, from the extracted folder:
+| Package | Purpose |
+|---|---|
+| `rs-key-<version>-<board>-<run-id>-<attempt>.zip` | Intermediate firmware build and static validation results |
+| `rs-key-<version>-<board>-verified-<run-id>-<attempt>.zip` | Final package containing the same build results plus GitHub build provenance; use this one |
+
+Example (illustrative filenames using the first build's run identifiers):
+
+```text
+rs-key-v0.5.0-xiao-47654582654-1.zip
+rs-key-v0.5.0-xiao-verified-47654582654-1.zip
+```
+
+- `version`: upstream release tag, including the leading `v`.
+- `board`: internal board ID (`xiao`, `pico2`, or `zero`).
+- `verified`: the package includes GitHub build provenance; it is not a hardware test or a certification.
+- `run-id`: GitHub's unique workflow run ID, not a timestamp.
+- `attempt`: the build's run attempt, starting at 1 and increasing when the run is rerun.
+
+The run ID and attempt distinguish builds of the same version and board. Check `build-info.json` for the selected feature settings. Actions artifacts are retained for 30 days. If a draft Release is requested, its asset is the verified ZIP, not the intermediate package.
+
+### ZIP contents
+
+Extract the ZIP using macOS Archive Utility, Finder, Windows Explorer or another ZIP extractor. The following files are at the archive root:
+
+```text
+firmware.uf2
+firmware.elf
+SHA256SUMS
+build-info.json
+partition-table.json
+build-report.txt
+build-provenance.intoto.jsonl
+upstream-source.tar.gz
+UPSTREAM-LICENSE
+flake.lock
+Cargo.lock
+```
+
+| File | Purpose / how to use |
+|---|---|
+| `firmware.uf2` | Unsigned firmware for the selected board. This is the only file to load in the Web Flasher or copy to the BOOTSEL drive. |
+| `firmware.elf` | Partitioned executable with inspection/debug information; retain for analysis or future local Secure Boot signing. Not a private key. |
+| `SHA256SUMS` | Plain-text SHA-256 manifest for the build files; use the checksum command below. |
+| `build-info.json` | Plain-text JSON recording upstream tag, commit, board, features and workflow run. Check before flashing. |
+| `partition-table.json` | Plain-text JSON recording verified flash and storage boundaries. |
+| `build-report.txt` | Plain-text static validation report. |
+| `build-provenance.intoto.jsonl` | GitHub provenance bundle for the ELF and UF2, present only in the verified ZIP. |
+| `upstream-source.tar.gz` | Corresponding upstream source archive; no need to extract for normal flashing. |
+| `UPSTREAM-LICENSE` | Plain-text upstream license. |
+| `flake.lock`, `Cargo.lock` | Pinned Nix and Rust dependency records; no action required for flashing. |
+
+### Verify and use
+
+1. Download the verified ZIP and extract it once.
+2. Open `build-info.json` with a text editor and confirm the upstream version, board, flash size and feature settings.
+3. In Terminal on macOS, change into the extracted directory and run:
 
 ```sh
 shasum -a 256 -c SHA256SUMS
@@ -58,7 +107,10 @@ gh attestation verify firmware.uf2 --repo jimmyorz/rs-key-custom-build
 gh attestation verify firmware.elf --repo jimmyorz/rs-key-custom-build
 ```
 
-GitHub CLI is needed only for local attestation verification (e.g. install with Homebrew). This proves our build identity, not the official upstream release signature. Review the build log, source and metadata as well.
+All checksum and attestation checks must succeed. GitHub CLI is needed only for provenance verification (install with `brew install gh` if needed). The checksum manifest covers the original build files; the provenance bundle is added afterwards and is verified cryptographically by GitHub CLI. This proves our build identity, not the official upstream release signature.
+
+4. Review `build-report.txt` and the storage layout. Open the [RS-Key Web Flasher](https://rskey.fob.wtf/) in a supported Chromium browser, enter BOOTSEL mode on the matching board, and select the local `firmware.uf2` file. Alternatively, copy only `firmware.uf2` to the RP2350 BOOTSEL drive.
+5. Keep the entire verified ZIP for future reference and verify device functionality before enrolling important accounts. Do not flash the ZIP, ELF or any other file.
 
 ## Flashing and safety
 
