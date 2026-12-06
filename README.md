@@ -2,7 +2,7 @@
 
 Unofficial firmware builder for [RS-Key](https://github.com/TheMaxMur/RS-Key). Builds upstream stable release source with its pinned Nix toolchain, without patching the firmware. Not an official RS-Key release, security certification or hardware test.
 
-## 使用方式 / Usage
+## Usage
 
 1. Open [Actions → Build RS-Key Firmware](https://github.com/jimmyorz/rs-key-custom-build/actions/workflows/build.yml).
 2. Choose **Run workflow**, branch **main**.
@@ -15,11 +15,13 @@ No fork synchronization or local compiler is needed. Review upstream release not
 
 ## Boards
 
-| Input | Board | Flash | KVMAIN | LED | Presence |
+| Actions option | Board | Flash | KVMAIN | LED | Presence |
 |---|---|---|---|---|---|
-| xiao | Seeed XIAO RP2350 | 2 MiB | 896 KiB | WS2812 GPIO22, GRB, power GPIO23; GPIO25 user LED held off | BOOTSEL |
-| pico2 | Raspberry Pi Pico 2 (non-W) | 4 MiB | 1408 KiB | GPIO25 | BOOTSEL |
-| zero | Waveshare RP2350-Zero (4 MiB) | 4 MiB | 1408 KiB | WS2812 GPIO16, RGB | BOOTSEL |
+| Seeed XIAO RP2350 | Seeed XIAO RP2350 | 2 MiB | 896 KiB | WS2812 GPIO22, GRB, power GPIO23; GPIO25 user LED held off | BOOTSEL |
+| Raspberry Pi Pico 2 | Raspberry Pi Pico 2 (non-W) | 4 MiB | 1408 KiB | GPIO25 | BOOTSEL |
+| Waveshare RP2350-Zero | Waveshare RP2350-Zero (4 MiB) | 4 MiB | 1408 KiB | WS2812 GPIO16, RGB | BOOTSEL |
+
+**Compatibility:** Raspberry Pi Pico (RP2040) is not supported. RS-Key targets RP2350 and requires its Arm Cortex-M33 TrustZone architecture. Do not use the Pico 2 firmware on the original Pico. Seeed XIAO RP2350 uses the existing upstream `seeed-xiao` board configuration; no separate duplicate build option is needed.
 
 The storage layout is fixed at 1 MiB firmware / 896 KiB KVMAIN / 128 KiB KVCNT for XIAO, or 2560 KiB / 1408 KiB / 128 KiB for the 4 MiB boards. Do not flash a different geometry onto a provisioned device.
 
