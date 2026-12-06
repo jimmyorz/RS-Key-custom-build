@@ -1,0 +1,145 @@
+name: Build RS-Key Firmware
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream stable release (latest or vX.Y.Z)
+        default: latest
+        type: string
+      board:
+        description: Target board
+        type: choice
+        default: xiao
+        options:
+          - xiao
+          - pico2
+          - zero
+      strict_config:
+        description: Strict configuration writes
+        type: boolean
+        default: true
+      strong_pin:
+        description: Strong PIN
+        type: boolean
+        default: true
+      pqc:
+        description: Advertise PQC algorithms
+        type: boolean
+        default: false
+      always_uv:
+        description: Always UV default
+        type: boolean
+        default: false
+      strict_up:
+        description: Strict UP (nonstandard preflight behavior)
+        type: boolean
+        default: false
+      fips:
+        description: FIPS-style profile (disables seed export)
+        type: boolean
+        default: false
+      rebuild:
+        description: Rebuild and compare Nix outputs
+        type: boolean
+        default: true
+      publish:
+        description: Create a draft GitHub Release after verification
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build.yml'
+      - 'scripts/**'
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      commit: ${{ steps.resolve.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Validate scripts
+        run: bash -n scripts/resolve.sh scripts/build.sh scripts/verify.sh
+      - name: Resolve signed stable tag
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: ${{ inputs.version || 'v0.5.0' }}
+        run: bash scripts/resolve.sh
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa
+      - name: Build and validate
+        env:
+          BOARD_ID: ${{ inputs.board || 'xiao' }}
+          STRICT_CONFIG: ${{ github.event_name == 'push' || inputs.strict_config }}
+          STRONG_PIN: ${{ github.event_name == 'push' || inputs.strong_pin }}
+          PQC: ${{ inputs.pqc == true }}
+          ALWAYS_UV: ${{ inputs.always_uv == true }}
+          STRICT_UP: ${{ inputs.strict_up == true }}
+          FIPS: ${{ inputs.fips == true }}
+          REBUILD: ${{ github.event_name == 'push' || inputs.rebuild }}
+        run: bash scripts/build.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: rs-key-${{ steps.resolve.outputs.tag }}-${{ inputs.board || 'xiao' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: rs-key-${{ needs.build.outputs.tag }}-${{ inputs.board || 'xiao' }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist
+      - run: cd dist && sha256sum -c SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        id: attest
+        with:
+          subject-path: dist/firmware.*
+      - name: Save attestation bundle
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE" dist/build-provenance.intoto.jsonl
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verified-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: [build, attest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verified-${{ github.run_id }}-${{ github.run_attempt }}
+          path: dist
+      - name: Verify and create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          BOARD_ID: ${{ inputs.board }}
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          gh attestation verify firmware.uf2 --repo "$GITHUB_REPOSITORY"
+          gh attestation verify firmware.elf --repo "$GITHUB_REPOSITORY"
+          release="custom-$TAG-$BOARD_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          printf 'Unofficial custom build. See build-info.json and upstream-source.tar.gz. No hardware testing or Secure Boot signing was performed.\n' > notes.txt
+          gh release create "$release" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "$release" --notes-file notes.txt firmware.uf2 firmware.elf SHA256SUMS build-info.json partition-table.json build-report.txt upstream-source.tar.gz UPSTREAM-LICENSE flake.lock Cargo.lock build-provenance.intoto.jsonl
