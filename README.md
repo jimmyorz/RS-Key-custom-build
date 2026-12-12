@@ -19,9 +19,12 @@ No fork synchronization or local compiler is needed. Review upstream release not
 |---|---|---|---|---|---|
 | Seeed XIAO RP2350 | Seeed XIAO RP2350 | 2 MiB | 896 KiB | WS2812 GPIO22, GRB, power GPIO23; GPIO25 user LED held off | BOOTSEL |
 | Raspberry Pi Pico 2 | Raspberry Pi Pico 2 (non-W) | 4 MiB | 1408 KiB | GPIO25 | BOOTSEL |
+| Raspberry Pi Pico 2 W | Raspberry Pi Pico 2 W (hardware unverified) | 4 MiB | 1408 KiB | Disabled (CYW43439) | BOOTSEL |
 | Waveshare RP2350-Zero | Waveshare RP2350-Zero (4 MiB) | 4 MiB | 1408 KiB | WS2812 GPIO16, RGB | BOOTSEL |
 
-**Compatibility:** Raspberry Pi Pico (RP2040) is not supported. RS-Key targets RP2350 and requires its Arm Cortex-M33 TrustZone architecture. Do not use the Pico 2 firmware on the original Pico. Seeed XIAO RP2350 uses the existing upstream `seeed-xiao` board configuration; no separate duplicate build option is needed.
+Seeed XIAO RP2350 is the primary and default board and uses the existing upstream `seeed-xiao` board configuration.
+
+**Pico 2 W:** Hardware support is experimental and has not yet been verified on physical hardware. Its onboard LED is controlled by the CYW43439 wireless chip rather than RP2350 GPIO25. This build disables LED status indication (`LED_KIND=none`, `LED_PIN` unset) and does not integrate the CYW43 driver or enable Wi-Fi/Bluetooth. BOOTSEL remains the physical presence input; follow host-side prompts when a button press is required. The flash and storage layout is identical to Pico 2.
 
 The storage layout is fixed at 1 MiB firmware / 896 KiB KVMAIN / 128 KiB KVCNT for XIAO, or 2560 KiB / 1408 KiB / 128 KiB for the 4 MiB boards. Do not flash a different geometry onto a provisioned device.
 
@@ -57,7 +60,7 @@ rs-key-v0.5.0-xiao-verified-47654582654-1.zip
 ```
 
 - `version`: upstream release tag, including the leading `v`.
-- `board`: internal board ID (`xiao`, `pico2`, or `zero`).
+- `board`: internal board ID (`xiao`, `pico2`, `pico2w`, or `zero`).
 - `verified`: the package includes GitHub build provenance; it is not a hardware test or a certification.
 - `run-id`: GitHub's unique workflow run ID, not a timestamp.
 - `attempt`: the build's run attempt, starting at 1 and increasing when the run is rerun.
@@ -114,7 +117,7 @@ All checksum and attestation checks must succeed. GitHub CLI is needed only for 
 
 ## Flashing and safety
 
-Use the [RS-Key Web Flasher](https://rskey.fob.wtf/) local UF2 mode or ordinary BOOTSEL flashing on a matching unprovisioned board. Keep independent account recovery methods. Test LED, presence, PIN policy, enrollment, authentication and persistence on a noncritical test account before use. Existing hardware-provisioned devices require their own compatible signing procedure; do not flash unsigned firmware to them. Do not upload signing keys, PINs, seeds, MKEK or DEVK to GitHub.
+Use the [RS-Key Web Flasher](https://rskey.fob.wtf/) local UF2 mode or ordinary BOOTSEL flashing on a matching unprovisioned board. Keep independent account recovery methods. Test LED (on boards with LED support), presence, PIN policy, enrollment, authentication and persistence on a noncritical test account before use. Existing hardware-provisioned devices require their own compatible signing procedure; do not flash unsigned firmware to them. Do not upload signing keys, PINs, seeds, MKEK or DEVK to GitHub.
 
 The image checks are not hardware verification or a full security audit. If a new upstream version changes the build interface or storage geometry, a build may fail and require maintenance. Never bypass a failed gate merely to get a firmware image.
 

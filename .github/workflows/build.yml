@@ -13,6 +13,7 @@ on:
         options:
           - Seeed XIAO RP2350
           - Raspberry Pi Pico 2
+          - Raspberry Pi Pico 2 W
           - Waveshare RP2350-Zero
       strict_config:
         description: Strict configuration writes
@@ -72,6 +73,7 @@ jobs:
           case "$BOARD_SELECTION" in
             'Seeed XIAO RP2350') id=xiao ;;
             'Raspberry Pi Pico 2') id=pico2 ;;
+            'Raspberry Pi Pico 2 W') id=pico2w ;;
             'Waveshare RP2350-Zero') id=zero ;;
             *) echo "Unsupported board: $BOARD_SELECTION" >&2; exit 1 ;;
           esac
