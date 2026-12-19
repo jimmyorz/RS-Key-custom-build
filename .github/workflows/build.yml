@@ -30,7 +30,7 @@ on:
       always_uv:
         description: Always UV default
         type: boolean
-        default: false
+        default: true
       strict_up:
         description: Strict UP (nonstandard preflight behavior)
         type: boolean

@@ -35,7 +35,7 @@ The storage layout is fixed at 1 MiB firmware / 896 KiB KVMAIN / 128 KiB KVCNT f
 | strict_config | true | Authorize sensitive configuration writes |
 | strong_pin | true | Stronger PIN policy, six code point minimum |
 | pqc | false | Advertise ML-DSA; native negotiation remains upstream-defined |
-| always_uv | false | Default alwaysUv; may affect U2F |
+| always_uv | true | Default alwaysUv; may affect U2F |
 | strict_up | false | Additional presence on silent preflight; nonstandard behavior |
 | fips | false | FIPS-style restrictions, including refusal of seed export; not FIPS certification |
 | rebuild | true | Nix rebuild comparison |
