@@ -43,4 +43,25 @@ grep -aq led_block "$elf"
 for name in core1_stats keygen_bench latency_bench stack_residue; do
   if grep -aq "$name" "$elf"; then echo "Unexpected debug symbol: $name" >&2; exit 1; fi
 done
-printf '\nPASS: storage layout, bootloader permissions, UF2 write bounds, debug symbols.\nNo hardware test was performed.\n' >> "$dist/build-report.txt"
+# Keep the destructive RAM-only utility separate from the flash firmware checks.
+printf '\nRecovery ELF (unsigned SRAM-only flash erase utility):\n' >> "$dist/build-report.txt"
+picotool info -a "$dist/rsk-wipe.elf" >> "$dist/build-report.txt"
+python3 - "$dist/rsk-wipe.elf" <<'PY'
+import pathlib,struct,sys
+data=pathlib.Path(sys.argv[1]).read_bytes()
+if len(data)<52 or data[:7]!=b"\x7fELF\x01\x01\x01":
+    raise SystemExit("Recovery image is not a little-endian ELF32 file")
+typ,machine,version,entry,phoff,_,_,ehsize,phsize,phnum,_,_,_=struct.unpack_from("<HHIIIIIHHHHHH",data,16)
+lo,hi=0x20000000,0x20080000
+if typ!=2 or machine!=40 or version!=1 or ehsize!=52 or phsize!=32 or not phnum or phoff+phnum*phsize>len(data) or not lo<=(entry & ~1)<hi:
+    raise SystemExit("Unexpected recovery ELF header or SRAM entry point")
+loads=0
+for i in range(phnum):
+    kind,off,vaddr,paddr,filesz,memsz,flags,_=struct.unpack_from("<8I",data,phoff+i*phsize)
+    if kind!=1 or not memsz: continue
+    if filesz>memsz or off+filesz>len(data) or not (lo<=vaddr and vaddr+memsz<=hi and lo<=paddr and paddr+filesz<=hi):
+        raise SystemExit("Recovery ELF has a load segment outside main SRAM")
+    loads+=1
+if not loads: raise SystemExit("Recovery ELF has no loadable SRAM segments")
+PY
+printf '\nPASS: storage layout, bootloader permissions, UF2 write bounds, debug symbols, recovery ELF SRAM load bounds.\nNo hardware test was performed.\n' >> "$dist/build-report.txt"

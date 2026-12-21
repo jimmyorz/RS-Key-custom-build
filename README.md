@@ -38,7 +38,7 @@ The storage layout is fixed at 1 MiB firmware / 896 KiB KVMAIN / 128 KiB KVCNT f
 | always_uv | true | Default alwaysUv; may affect U2F |
 | strict_up | false | Additional presence on silent preflight; nonstandard behavior |
 | fips | false | FIPS-style restrictions, including refusal of seed export; not FIPS certification |
-| rebuild | true | Nix rebuild comparison |
+| rebuild | true | Nix firmware rebuild and recovery ELF clean rebuild comparison |
 | publish | false | Create draft GitHub Release after checks |
 
 No no-touch, fake key, debug benchmark, Secure Boot signing or OTP provisioning options are exposed. TrustZone and the upstream partitioned image builder are retained. The upstream signed annotated tag must be verified by GitHub and resolve to the fetched commit; this is not independent local PGP verification.
@@ -74,6 +74,7 @@ Extract the ZIP using macOS Archive Utility, Finder, Windows Explorer or another
 ```text
 firmware.uf2
 firmware.elf
+rsk-wipe.elf
 SHA256SUMS
 build-info.json
 partition-table.json
@@ -89,11 +90,12 @@ Cargo.lock
 |---|---|
 | `firmware.uf2` | Unsigned firmware for the selected board. This is the only file to load in the Web Flasher or copy to the BOOTSEL drive. |
 | `firmware.elf` | Partitioned executable with inspection/debug information; retain for analysis or future local Secure Boot signing. Not a private key. |
+| `rsk-wipe.elf` | Unsigned upstream SRAM-only recovery utility for the selected board's flash capacity; retain for local signing. Erases the entire flash if executed. No recovery UF2 is distributed. |
 | `SHA256SUMS` | Plain-text SHA-256 manifest for the build files; use the checksum command below. |
 | `build-info.json` | Plain-text JSON recording upstream tag, commit, board, features and workflow run. Check before flashing. |
 | `partition-table.json` | Plain-text JSON recording verified flash and storage boundaries. |
 | `build-report.txt` | Plain-text static validation report. |
-| `build-provenance.intoto.jsonl` | GitHub provenance bundle for the ELF and UF2, present only in the verified ZIP. |
+| `build-provenance.intoto.jsonl` | GitHub provenance bundle for both ELF files and the firmware UF2, present only in the verified ZIP. |
 | `upstream-source.tar.gz` | Corresponding upstream source archive; no need to extract for normal flashing. |
 | `UPSTREAM-LICENSE` | Plain-text upstream license. |
 | `flake.lock`, `Cargo.lock` | Pinned Nix and Rust dependency records; no action required for flashing. |
@@ -108,12 +110,28 @@ Cargo.lock
 shasum -a 256 -c SHA256SUMS
 gh attestation verify firmware.uf2 --repo jimmyorz/RS-Key-custom-build
 gh attestation verify firmware.elf --repo jimmyorz/RS-Key-custom-build
+gh attestation verify rsk-wipe.elf --repo jimmyorz/RS-Key-custom-build
 ```
 
 All checksum and attestation checks must succeed. GitHub CLI is needed only for provenance verification (install with `brew install gh` if needed). The checksum manifest covers the original build files; the provenance bundle is added afterwards and is verified cryptographically by GitHub CLI. This proves our build identity, not the official upstream release signature.
 
 4. Review `build-report.txt` and the storage layout. Open the [RS-Key Web Flasher](https://rskey.fob.wtf/) in a supported Chromium browser, enter BOOTSEL mode on the matching board, and select the local `firmware.uf2` file. Alternatively, copy only `firmware.uf2` to the RP2350 BOOTSEL drive.
 5. Keep the entire verified ZIP for future reference and verify device functionality before enrolling important accounts. Do not flash the ZIP, ELF or any other file.
+
+### Secure Boot recovery image
+
+`rsk-wipe.elf` is compiled from the same upstream tag using its Nix development shell and locked Cargo dependencies. It is not the normal firmware. Use it only for intentional full flash erasure, with the matching board and flash size. The upstream recovery utility uses WS2812 indication; it is built with LED indication disabled for Pico 2 and Pico 2 W. XIAO LED indication is not hardware-verified. Do not rely on the LED to prove erasure.
+
+For a provisioned device, sign the recovery ELF locally using the same trusted private key and allowed rollback version as the firmware, then convert the signed ELF to UF2 with `picotool`. For a fresh board using rollback version 1, for example:
+
+```sh
+picotool seal --sign --hash rsk-wipe.elf -t elf rsk-wipe-signed.elf -t elf \
+  /path/to/secure_boot_key.pem --major 1 --minor 0 --rollback 1
+picotool uf2 convert rsk-wipe-signed.elf -t elf rsk-wipe-signed.uf2
+picotool info -a rsk-wipe-signed.uf2
+```
+
+Check the signature, hash, rollback version and SRAM image before retaining it for recovery. Use the device's actual rollback floor for an already provisioned board. Keep the signed recovery image alongside the signed firmware before enabling Secure Boot; launching the recovery image destroys all flash credentials and firmware, not OTP fuses. No Nix or Rust installation is needed on the signing host. See [upstream production setup](https://github.com/TheMaxMur/RS-Key/blob/main/docs/production.md).
 
 ## Flashing and safety
 

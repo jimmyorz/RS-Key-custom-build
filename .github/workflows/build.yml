@@ -145,7 +145,10 @@ jobs:
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         id: attest
         with:
-          subject-path: dist/firmware.*
+          subject-path: |
+            dist/firmware.elf
+            dist/firmware.uf2
+            dist/rsk-wipe.elf
       - name: Save attestation bundle
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
@@ -191,6 +194,7 @@ jobs:
           sha256sum -c SHA256SUMS
           gh attestation verify firmware.uf2 --repo "$GITHUB_REPOSITORY"
           gh attestation verify firmware.elf --repo "$GITHUB_REPOSITORY"
+          gh attestation verify rsk-wipe.elf --repo "$GITHUB_REPOSITORY"
           release="custom-$TAG-$BOARD_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           printf 'Unofficial custom build. See build-info.json and upstream-source.tar.gz. No hardware testing or Secure Boot signing was performed.\n' > notes.txt
           gh release create "$release" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "$release" --notes-file notes.txt "../incoming/$ZIP_NAME"
