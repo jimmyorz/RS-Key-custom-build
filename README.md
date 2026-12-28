@@ -115,7 +115,7 @@ gh attestation verify rsk-wipe.elf --repo jimmyorz/RS-Key-custom-build
 
 All checksum and attestation checks must succeed. GitHub CLI is needed only for provenance verification (install with `brew install gh` if needed). The checksum manifest covers the original build files; the provenance bundle is added afterwards and is verified cryptographically by GitHub CLI. This proves our build identity, not the official upstream release signature.
 
-4. Review `build-report.txt` and the storage layout. Open the [RS-Key Web Flasher](https://rskey.fob.wtf/) in a supported Chromium browser, enter BOOTSEL mode on the matching board, and select the local `firmware.uf2` file. Alternatively, copy only `firmware.uf2` to the RP2350 BOOTSEL drive.
+4. Review `build-report.txt` and the storage layout. Open the [RS-Key Web Flasher](https://flash.rskey.dev/) in a supported Chromium browser, enter BOOTSEL mode on the matching board, and select the local `firmware.uf2` file. Alternatively, copy only `firmware.uf2` to the RP2350 BOOTSEL drive.
 5. Keep the entire verified ZIP for future reference and verify device functionality before enrolling important accounts. Do not flash the ZIP, ELF or any other file.
 
 ### Secure Boot recovery image
@@ -135,7 +135,7 @@ Check the signature, hash, rollback version and SRAM image before retaining it f
 
 ## Flashing and safety
 
-Use the [RS-Key Web Flasher](https://rskey.fob.wtf/) local UF2 mode or ordinary BOOTSEL flashing on a matching unprovisioned board. Keep independent account recovery methods. Test LED (on boards with LED support), presence, PIN policy, enrollment, authentication and persistence on a noncritical test account before use. Existing hardware-provisioned devices require their own compatible signing procedure; do not flash unsigned firmware to them. Do not upload signing keys, PINs, seeds, MKEK or DEVK to GitHub.
+Use the [RS-Key Web Flasher](https://flash.rskey.dev/) local UF2 mode or ordinary BOOTSEL flashing on a matching unprovisioned board. Keep independent account recovery methods. Test LED (on boards with LED support), presence, PIN policy, enrollment, authentication and persistence on a noncritical test account before use. Existing hardware-provisioned devices require their own compatible signing procedure; do not flash unsigned firmware to them. Do not upload signing keys, PINs, seeds, MKEK or DEVK to GitHub.
 
 The image checks are not hardware verification or a full security audit. If a new upstream version changes the build interface or storage geometry, a build may fail and require maintenance. Never bypass a failed gate merely to get a firmware image.
 
