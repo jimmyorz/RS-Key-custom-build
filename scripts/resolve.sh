@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
 set -euo pipefail
-repo=TheMaxMur/RS-Key
+repo=RS-Key/RS-Key
 if [[ "$REQUESTED_VERSION" == latest ]]; then
   release=$(gh api "repos/$repo/releases/latest")
 else

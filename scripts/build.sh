@@ -74,7 +74,7 @@ import json,os,sys,pathlib
 p=pathlib.Path(sys.argv[1])
 keys=["UPSTREAM_TAG","UPSTREAM_COMMIT","BOARD_ID","BOARD","FLASH_SIZE","KVMAIN","LED_KIND","LED_PIN","LED_ORDER","LED_POWER_PIN","USR_LED_PIN","USR_LED_ACTIVE_HIGH","VIDPID","PRESENCE_PIN","FEATURES","REBUILD","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","WIPE_LED_KIND"]
 info={k:os.environ[k] if k != "LED_PIN" else os.environ.get(k) for k in keys}
-info.update({"recovery_elf":"rsk-wipe.elf","secure_boot_signing":False,"otp_provisioning":False,"upstream_source":"https://github.com/TheMaxMur/RS-Key","builder_source":"https://github.com/"+os.environ["GITHUB_REPOSITORY"]+"/tree/"+os.environ["GITHUB_SHA"],"runtime_tested":False})
+info.update({"recovery_elf":"rsk-wipe.elf","secure_boot_signing":False,"otp_provisioning":False,"upstream_source":"https://github.com/RS-Key/RS-Key","builder_source":"https://github.com/"+os.environ["GITHUB_REPOSITORY"]+"/tree/"+os.environ["GITHUB_SHA"],"runtime_tested":False})
 (p/"build-info.json").write_text(json.dumps(info,indent=2)+"\n")
 PY
 (cd "$root/dist"; sha256sum firmware.elf firmware.uf2 rsk-wipe.elf partition-table.json build-report.txt build-info.json upstream-source.tar.gz UPSTREAM-LICENSE flake.lock Cargo.lock > SHA256SUMS)

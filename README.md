@@ -1,6 +1,6 @@
 # RS-Key Custom Build
 
-Unofficial firmware builder for [RS-Key](https://github.com/TheMaxMur/RS-Key). Builds upstream stable release source with its pinned Nix toolchain, without patching the firmware. Not an official RS-Key release, security certification or hardware test.
+Unofficial firmware builder for [RS-Key](https://github.com/RS-Key/RS-Key). Builds upstream stable release source with its pinned Nix toolchain, without patching the firmware. Not an official RS-Key release, security certification or hardware test.
 
 ## Usage
 
@@ -131,7 +131,7 @@ picotool uf2 convert rsk-wipe-signed.elf -t elf rsk-wipe-signed.uf2
 picotool info -a rsk-wipe-signed.uf2
 ```
 
-Check the signature, hash, rollback version and SRAM image before retaining it for recovery. Use the device's actual rollback floor for an already provisioned board. Keep the signed recovery image alongside the signed firmware before enabling Secure Boot; launching the recovery image destroys all flash credentials and firmware, not OTP fuses. No Nix or Rust installation is needed on the signing host. See [upstream production setup](https://github.com/TheMaxMur/RS-Key/blob/main/docs/production.md).
+Check the signature, hash, rollback version and SRAM image before retaining it for recovery. Use the device's actual rollback floor for an already provisioned board. Keep the signed recovery image alongside the signed firmware before enabling Secure Boot; launching the recovery image destroys all flash credentials and firmware, not OTP fuses. No Nix or Rust installation is needed on the signing host. See [upstream production setup](https://github.com/RS-Key/RS-Key/blob/main/docs/production.md).
 
 ## Flashing and safety
 
@@ -139,6 +139,6 @@ Use the [RS-Key Web Flasher](https://rskey.fob.wtf/) local UF2 mode or ordinary 
 
 The image checks are not hardware verification or a full security audit. If a new upstream version changes the build interface or storage geometry, a build may fail and require maintenance. Never bypass a failed gate merely to get a firmware image.
 
-Upstream: [build documentation](https://github.com/TheMaxMur/RS-Key/blob/main/docs/build.md), [production signing](https://github.com/TheMaxMur/RS-Key/blob/main/docs/production.md), [releases](https://github.com/TheMaxMur/RS-Key/releases).
+Upstream: [build documentation](https://github.com/RS-Key/RS-Key/blob/main/docs/build.md), [production signing](https://github.com/RS-Key/RS-Key/blob/main/docs/production.md), [releases](https://github.com/RS-Key/RS-Key/releases).
 
 License: AGPL-3.0-only; RS-Key and its source remain under upstream licensing.
