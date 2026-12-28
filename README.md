@@ -2,14 +2,44 @@
 
 Unofficial firmware builder for [RS-Key](https://github.com/RS-Key/RS-Key). Builds upstream stable release source with its pinned Nix toolchain, without patching the firmware. Not an official RS-Key release, security certification or hardware test.
 
+> [!WARNING]
+> For normal updates use only the matching firmware. **Running `recovery/rsk-wipe.uf2` erases all flash, including credentials and firmware.** Never select it for an update. Both images are unsigned. For Secure Boot keep ELF files enabled and sign locally.
+
 ## Usage
 
-1. Open [Actions → Build RS-Key Firmware](https://github.com/jimmyorz/RS-Key-custom-build/actions/workflows/build.yml).
+Both workflows are manual. The shared `firmware.yml` worker can only be called by another workflow.
+
+### Single board
+
+1. Open [Actions → Build Single Firmware](https://github.com/jimmyorz/RS-Key-custom-build/actions/workflows/build.yml).
 2. Choose **Run workflow**, branch **main**.
 3. Enter `latest` for the latest stable release, or an exact stable tag such as `v0.5.0`.
 4. Choose a board and feature options, then run.
 5. After the build and attestation jobs succeed, download the ZIP whose filename contains `-verified-` from the run's **Artifacts** section. The earlier ZIP is an intermediate build package.
 6. Extract the verified ZIP once, check its contents and verify the firmware before flashing. If publish is checked, a **draft** Release containing the same verified ZIP is created; review and publish manually if desired.
+
+### All boards
+
+Open [Build All Firmware](https://github.com/jimmyorz/RS-Key-custom-build/actions/workflows/build-all.yml) and choose **Run workflow**. Select one stable version and one set of options for all four boards. The matrix checks the same signed tag object and commit on each runner. A failed board does not cancel the others, but blocks the entire release.
+
+- **Publish** (default) stages a draft and publishes only after all uploaded assets match their local SHA-256 digests.
+- **Draft** leaves the verified release for manual review.
+- **Artifacts only** skips release creation.
+
+Release dates use Asia/Taipei at packaging time. For example, `RS-Key v0.5.1 — 20261229` uses tag `v0.5.1-20261229`. Repeated releases for the same version that day append `-rc1`, `-rc2`, etc. These are build counters, not prereleases. Existing tags and drafts reserve names. If uploading fails, inspect the incomplete draft before retrying. Single-board drafts use a separate board suffix and keep the full verified ZIP.
+
+All-board release assets (example):
+
+```text
+rs-key-v0.5.1-20261229-xiao.zip
+rs-key-v0.5.1-20261229-pico2.zip
+rs-key-v0.5.1-20261229-pico2w.zip
+rs-key-v0.5.1-20261229-zero.zip
+rs-key-v0.5.1-20261229-upstream-source.tar.gz
+SHA256SUMS
+```
+
+The release manifest covers the ZIPs and shared source archive. On macOS, download all six files together and run `shasum -a 256 -c SHA256SUMS`, or compare the digest of your selected ZIP to its entry. Each ZIP has a separate internal manifest. Actions ZIPs keep the complete source archive.
 
 No fork synchronization or local compiler is needed. Review upstream release notes before each update.
 
@@ -39,7 +69,9 @@ The storage layout is fixed at 1 MiB firmware / 896 KiB KVMAIN / 128 KiB KVCNT f
 | strict_up | false | Additional presence on silent preflight; nonstandard behavior |
 | fips | false | FIPS-style restrictions, including refusal of seed export; not FIPS certification |
 | rebuild | true | Nix firmware rebuild and recovery ELF clean rebuild comparison |
-| publish | false | Create draft GitHub Release after checks |
+| include_elf | true | Include both ELF files after validation. Disable to package only the UF2 images and supporting files. |
+| publish | false | Single board only: create a draft after checks |
+| release_mode | Publish | All boards only: Publish, Draft or Artifacts only |
 
 No no-touch, fake key, debug benchmark, Secure Boot signing or OTP provisioning options are exposed. TrustZone and the upstream partitioned image builder are retained. The upstream signed annotated tag must be verified by GitHub and resolve to the fetched commit; this is not independent local PGP verification.
 
@@ -65,16 +97,17 @@ rs-key-v0.5.0-xiao-verified-47654582654-1.zip
 - `run-id`: GitHub's unique workflow run ID, not a timestamp.
 - `attempt`: the build's run attempt, starting at 1 and increasing when the run is rerun.
 
-The run ID and attempt distinguish builds of the same version and board. Check `build-info.json` for the selected feature settings. Actions artifacts are retained for 30 days. If a draft Release is requested, its asset is the verified ZIP, not the intermediate package.
+The run ID and attempt distinguish builds of the same version and board. Check `build-info.json` for the selected feature settings. Actions artifacts are retained for 30 days. Only verified builds are used for Releases.
 
 ### ZIP contents
 
-Extract the ZIP using macOS Archive Utility, Finder, Windows Explorer or another ZIP extractor. The following files are at the archive root:
+Extract the ZIP using macOS Archive Utility, Finder, Windows Explorer or another ZIP extractor. Full verified Actions ZIP layout (both ELF files are optional):
 
 ```text
 firmware.uf2
 firmware.elf
-rsk-wipe.elf
+recovery/rsk-wipe.uf2
+recovery/rsk-wipe.elf
 SHA256SUMS
 build-info.json
 partition-table.json
@@ -90,12 +123,13 @@ Cargo.lock
 |---|---|
 | `firmware.uf2` | Unsigned firmware for the selected board. This is the only file to load in the Web Flasher or copy to the BOOTSEL drive. |
 | `firmware.elf` | Partitioned executable with inspection/debug information; retain for analysis or future local Secure Boot signing. Not a private key. |
-| `rsk-wipe.elf` | Unsigned upstream SRAM-only recovery utility for the selected board's flash capacity; retain for local signing. Erases the entire flash if executed. No recovery UF2 is distributed. |
+| `recovery/rsk-wipe.uf2` | **Destructive SRAM recovery utility. Erases all flash when run.** |
+| `recovery/rsk-wipe.elf` | Unsigned upstream SRAM-only recovery utility for the selected board's flash capacity; retain for local signing. Erases the entire flash if executed. Optional with Include ELF files. |
 | `SHA256SUMS` | Plain-text SHA-256 manifest for the build files; use the checksum command below. |
 | `build-info.json` | Plain-text JSON recording upstream tag, commit, board, features and workflow run. Check before flashing. |
 | `partition-table.json` | Plain-text JSON recording verified flash and storage boundaries. |
 | `build-report.txt` | Plain-text static validation report. |
-| `build-provenance.intoto.jsonl` | GitHub provenance bundle for both ELF files and the firmware UF2, present only in the verified ZIP. |
+| `build-provenance.intoto.jsonl` | GitHub provenance bundle for both UF2 images and any included ELF files, present only in the verified ZIP. |
 | `upstream-source.tar.gz` | Corresponding upstream source archive; no need to extract for normal flashing. |
 | `UPSTREAM-LICENSE` | Plain-text upstream license. |
 | `flake.lock`, `Cargo.lock` | Pinned Nix and Rust dependency records; no action required for flashing. |
@@ -109,23 +143,25 @@ Cargo.lock
 ```sh
 shasum -a 256 -c SHA256SUMS
 gh attestation verify firmware.uf2 --repo jimmyorz/RS-Key-custom-build
+gh attestation verify recovery/rsk-wipe.uf2 --repo jimmyorz/RS-Key-custom-build
+# Only when Include ELF files was enabled:
 gh attestation verify firmware.elf --repo jimmyorz/RS-Key-custom-build
-gh attestation verify rsk-wipe.elf --repo jimmyorz/RS-Key-custom-build
+gh attestation verify recovery/rsk-wipe.elf --repo jimmyorz/RS-Key-custom-build
 ```
 
-All checksum and attestation checks must succeed. GitHub CLI is needed only for provenance verification (install with `brew install gh` if needed). The checksum manifest covers the original build files; the provenance bundle is added afterwards and is verified cryptographically by GitHub CLI. This proves our build identity, not the official upstream release signature.
+All checksum and attestation checks must succeed. GitHub CLI is needed only for provenance verification (install with `brew install gh` if needed). The verified package manifest includes the provenance bundle. GitHub CLI verifies provenance for each image. This proves our build identity, not the official upstream release signature.
 
 4. Review `build-report.txt` and the storage layout. Open the [RS-Key Web Flasher](https://flash.rskey.dev/) in a supported Chromium browser, enter BOOTSEL mode on the matching board, and select the local `firmware.uf2` file. Alternatively, copy only `firmware.uf2` to the RP2350 BOOTSEL drive.
 5. Keep the entire verified ZIP for future reference and verify device functionality before enrolling important accounts. Do not flash the ZIP, ELF or any other file.
 
 ### Secure Boot recovery image
 
-`rsk-wipe.elf` is compiled from the same upstream tag using its Nix development shell and locked Cargo dependencies. It is not the normal firmware. Use it only for intentional full flash erasure, with the matching board and flash size. The upstream recovery utility uses WS2812 indication; it is built with LED indication disabled for Pico 2 and Pico 2 W. XIAO LED indication is not hardware-verified. Do not rely on the LED to prove erasure.
+`recovery/rsk-wipe.elf` is compiled from the same upstream tag using its Nix development shell and locked Cargo dependencies. It is not the normal firmware. Use it only for intentional full flash erasure, with the matching board and flash size. The upstream recovery utility uses WS2812 indication; it is built with LED indication disabled for Pico 2 and Pico 2 W. XIAO LED indication is not hardware-verified. Do not rely on the LED to prove erasure.
 
 For a provisioned device, sign the recovery ELF locally using the same trusted private key and allowed rollback version as the firmware, then convert the signed ELF to UF2 with `picotool`. For a fresh board using rollback version 1, for example:
 
 ```sh
-picotool seal --sign --hash rsk-wipe.elf -t elf rsk-wipe-signed.elf -t elf \
+picotool seal --sign --hash recovery/rsk-wipe.elf -t elf rsk-wipe-signed.elf -t elf \
   /path/to/secure_boot_key.pem --major 1 --minor 0 --rollback 1
 picotool uf2 convert rsk-wipe-signed.elf -t elf rsk-wipe-signed.uf2
 picotool info -a rsk-wipe-signed.uf2

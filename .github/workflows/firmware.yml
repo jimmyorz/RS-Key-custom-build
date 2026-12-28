@@ -1,0 +1,172 @@
+name: Firmware build and attestation
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+      board:
+        type: string
+        required: true
+      strict_config:
+        type: boolean
+        required: true
+      strong_pin:
+        type: boolean
+        required: true
+      pqc:
+        type: boolean
+        required: true
+      always_uv:
+        type: boolean
+        required: true
+      strict_up:
+        type: boolean
+        required: true
+      fips:
+        type: boolean
+        required: true
+      rebuild:
+        type: boolean
+        required: true
+      include_elf:
+        type: boolean
+        required: true
+      expected_commit:
+        type: string
+      expected_tag_sha:
+        type: string
+    outputs:
+      tag:
+        value: ${{ jobs.build.outputs.tag }}
+      commit:
+        value: ${{ jobs.build.outputs.commit }}
+      board:
+        value: ${{ jobs.build.outputs.board }}
+      artifact_id:
+        value: ${{ jobs.attest.outputs.artifact_id }}
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      commit: ${{ steps.resolve.outputs.commit }}
+      board: ${{ steps.board.outputs.id }}
+      raw_name: ${{ steps.package.outputs.raw_name }}
+      verified_name: ${{ steps.package.outputs.verified_name }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Select board configuration
+        id: board
+        env:
+          BOARD_SELECTION: ${{ inputs.board }}
+        run: |
+          case "$BOARD_SELECTION" in
+            'Seeed XIAO RP2350') id=xiao ;;
+            'Raspberry Pi Pico 2') id=pico2 ;;
+            'Raspberry Pi Pico 2 W') id=pico2w ;;
+            'Waveshare RP2350-Zero') id=zero ;;
+            *) echo "Unsupported board: $BOARD_SELECTION" >&2; exit 1 ;;
+          esac
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Validate scripts
+        run: for script in scripts/*.sh; do bash -n "$script" || exit 1; done
+      - name: Resolve signed stable tag
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_COMMIT: ${{ inputs.expected_commit }}
+          EXPECTED_TAG_SHA: ${{ inputs.expected_tag_sha }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: bash scripts/resolve.sh
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa
+      - name: Build and validate
+        env:
+          BOARD_ID: ${{ steps.board.outputs.id }}
+          STRICT_CONFIG: ${{ inputs.strict_config }}
+          STRONG_PIN: ${{ inputs.strong_pin }}
+          PQC: ${{ inputs.pqc == true }}
+          ALWAYS_UV: ${{ inputs.always_uv == true }}
+          STRICT_UP: ${{ inputs.strict_up == true }}
+          FIPS: ${{ inputs.fips == true }}
+          INCLUDE_ELF: ${{ inputs.include_elf }}
+          REBUILD: ${{ inputs.rebuild }}
+        run: bash scripts/build.sh
+      - name: Package build ZIP
+        id: package
+        env:
+          TAG: ${{ steps.resolve.outputs.tag }}
+          BOARD_ID: ${{ steps.board.outputs.id }}
+        run: |
+          set -euo pipefail
+          base="rs-key-$TAG-$BOARD_ID"
+          raw="$base-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
+          verified="$base-verified-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
+          (cd dist && zip -q -r "../$raw" .)
+          unzip -tq "$raw"
+          printf 'raw_name=%s\nverified_name=%s\n' "$raw" "$verified" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          path: ${{ steps.package.outputs.raw_name }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30
+  attest:
+    needs: build
+    runs-on: ubuntu-latest
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          path: incoming
+          skip-decompress: true
+      - name: Extract and check build ZIP
+        env:
+          ZIP_NAME: ${{ needs.build.outputs.raw_name }}
+        run: |
+          set -euo pipefail
+          unzip -tq "incoming/$ZIP_NAME"
+          unzip -q "incoming/$ZIP_NAME" -d dist
+          cd dist
+          sha256sum -c SHA256SUMS
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        id: attest
+        with:
+          subject-path: |
+            dist/firmware.*
+            dist/recovery/rsk-wipe.*
+      - name: Save attestation bundle
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" dist/build-provenance.intoto.jsonl
+          cd dist
+          sha256sum build-provenance.intoto.jsonl >> SHA256SUMS
+      - name: Package verified ZIP
+        env:
+          ZIP_NAME: ${{ needs.build.outputs.verified_name }}
+        run: |
+          set -euo pipefail
+          (cd dist && zip -q -r "../$ZIP_NAME" .)
+          unzip -tq "$ZIP_NAME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: upload
+        with:
+          path: ${{ needs.build.outputs.verified_name }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 30

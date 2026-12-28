@@ -65,6 +65,13 @@ if [[ "$REBUILD" == true ]]; then
   cmp "$root/dist/rsk-wipe.elf" "$wipe_target/thumbv8m.main-none-eabihf/release/rsk-wipe"
 fi
 nix develop -c bash "$root/scripts/verify.sh" "$root/dist" "$start" "$end"
+mkdir "$root/dist/recovery"
+mv "$root/dist/rsk-wipe."{elf,uf2} "$root/dist/recovery/"
+case "$INCLUDE_ELF" in
+  true) ;;
+  false) rm "$root/dist/firmware.elf" "$root/dist/recovery/rsk-wipe.elf" ;;
+  *) exit 1 ;;
+esac
 git archive --format=tar.gz --prefix="RS-Key-$UPSTREAM_TAG/" -o "$root/dist/upstream-source.tar.gz" "$UPSTREAM_COMMIT"
 cp LICENSE "$root/dist/UPSTREAM-LICENSE"
 cp flake.lock "$root/dist/flake.lock"
@@ -72,9 +79,9 @@ cp Cargo.lock "$root/dist/Cargo.lock"
 python3 - "$root/dist" <<'PY'
 import json,os,sys,pathlib
 p=pathlib.Path(sys.argv[1])
-keys=["UPSTREAM_TAG","UPSTREAM_COMMIT","BOARD_ID","BOARD","FLASH_SIZE","KVMAIN","LED_KIND","LED_PIN","LED_ORDER","LED_POWER_PIN","USR_LED_PIN","USR_LED_ACTIVE_HIGH","VIDPID","PRESENCE_PIN","FEATURES","REBUILD","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","WIPE_LED_KIND"]
+keys=["UPSTREAM_TAG","UPSTREAM_COMMIT","BOARD_ID","BOARD","FLASH_SIZE","KVMAIN","LED_KIND","LED_PIN","LED_ORDER","LED_POWER_PIN","USR_LED_PIN","USR_LED_ACTIVE_HIGH","VIDPID","PRESENCE_PIN","FEATURES","REBUILD","GITHUB_SHA","GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","WIPE_LED_KIND","INCLUDE_ELF"]
 info={k:os.environ[k] if k != "LED_PIN" else os.environ.get(k) for k in keys}
-info.update({"recovery_elf":"rsk-wipe.elf","secure_boot_signing":False,"otp_provisioning":False,"upstream_source":"https://github.com/RS-Key/RS-Key","builder_source":"https://github.com/"+os.environ["GITHUB_REPOSITORY"]+"/tree/"+os.environ["GITHUB_SHA"],"runtime_tested":False})
+info.update({"recovery_uf2":"recovery/rsk-wipe.uf2","recovery_elf":"recovery/rsk-wipe.elf" if info["INCLUDE_ELF"]=="true" else None,"secure_boot_signing":False,"otp_provisioning":False,"upstream_source":"https://github.com/RS-Key/RS-Key","builder_source":"https://github.com/"+os.environ["GITHUB_REPOSITORY"]+"/tree/"+os.environ["GITHUB_SHA"],"runtime_tested":False})
 (p/"build-info.json").write_text(json.dumps(info,indent=2)+"\n")
 PY
-(cd "$root/dist"; sha256sum firmware.elf firmware.uf2 rsk-wipe.elf partition-table.json build-report.txt build-info.json upstream-source.tar.gz UPSTREAM-LICENSE flake.lock Cargo.lock > SHA256SUMS)
+(cd "$root/dist"; sha256sum firmware.* recovery/rsk-wipe.* partition-table.json build-report.txt build-info.json upstream-source.tar.gz UPSTREAM-LICENSE flake.lock Cargo.lock > SHA256SUMS)

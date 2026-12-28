@@ -1,0 +1,126 @@
+name: Build All Firmware
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Upstream stable release (latest or vX.Y.Z)
+        default: latest
+        type: string
+      strict_config:
+        description: Strict configuration writes
+        type: boolean
+        default: true
+      strong_pin:
+        description: Strong PIN
+        type: boolean
+        default: true
+      pqc:
+        description: Advertise PQC algorithms
+        type: boolean
+        default: false
+      always_uv:
+        description: Always UV default
+        type: boolean
+        default: true
+      strict_up:
+        description: Strict UP (nonstandard preflight behavior)
+        type: boolean
+        default: false
+      fips:
+        description: FIPS-style profile (disables seed export)
+        type: boolean
+        default: false
+      rebuild:
+        description: Rebuild and compare Nix outputs
+        type: boolean
+        default: true
+      include_elf:
+        description: Include ELF files
+        type: boolean
+        default: true
+      release_mode:
+        description: Release mode
+        type: choice
+        default: Publish
+        options:
+          - Publish
+          - Draft
+          - Artifacts only
+permissions: {}
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.pin.outputs.tag }}
+      commit: ${{ steps.pin.outputs.commit }}
+      tag_sha: ${{ steps.pin.outputs.tag_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+          RESOLVE_ONLY: 'true'
+        run: bash scripts/resolve.sh
+  build:
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        board:
+          - Seeed XIAO RP2350
+          - Raspberry Pi Pico 2
+          - Raspberry Pi Pico 2 W
+          - Waveshare RP2350-Zero
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/firmware.yml
+    with:
+      version: ${{ needs.resolve.outputs.tag }}
+      board: ${{ matrix.board }}
+      strict_config: ${{ inputs.strict_config }}
+      strong_pin: ${{ inputs.strong_pin }}
+      pqc: ${{ inputs.pqc }}
+      always_uv: ${{ inputs.always_uv }}
+      strict_up: ${{ inputs.strict_up }}
+      fips: ${{ inputs.fips }}
+      rebuild: ${{ inputs.rebuild }}
+      include_elf: ${{ inputs.include_elf }}
+      expected_commit: ${{ needs.resolve.outputs.commit }}
+      expected_tag_sha: ${{ needs.resolve.outputs.tag_sha }}
+  release:
+    if: inputs.release_mode != 'Artifacts only'
+    needs: [resolve, build]
+    concurrency:
+      group: rs-key-releases
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: 'rs-key-*-verified-*.zip'
+          merge-multiple: true
+          path: incoming
+          skip-decompress: true
+      - name: Verify packages and stage release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+          COMMIT: ${{ needs.resolve.outputs.commit }}
+          BOARD_ID: all
+          RELEASE_MODE: ${{ inputs.release_mode }}
+          OPTIONS: ${{ toJSON(inputs) }}
+        run: python3 scripts/release.py

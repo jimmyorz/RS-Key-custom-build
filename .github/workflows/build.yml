@@ -1,4 +1,4 @@
-name: Build RS-Key Firmware
+name: Build Single Firmware
 on:
   workflow_dispatch:
     inputs:
@@ -43,6 +43,10 @@ on:
         description: Rebuild and compare Nix outputs
         type: boolean
         default: true
+      include_elf:
+        description: Include ELF files
+        type: boolean
+        default: true
       publish:
         description: Create a draft GitHub Release after verification
         type: boolean
@@ -50,151 +54,48 @@ on:
 permissions: {}
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 150
-    permissions:
-      contents: read
-    outputs:
-      tag: ${{ steps.resolve.outputs.tag }}
-      commit: ${{ steps.resolve.outputs.commit }}
-      board: ${{ steps.board.outputs.id }}
-      raw_name: ${{ steps.package.outputs.raw_name }}
-      verified_name: ${{ steps.package.outputs.verified_name }}
-      artifact_id: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Select board configuration
-        id: board
-        env:
-          BOARD_SELECTION: ${{ inputs.board }}
-        run: |
-          case "$BOARD_SELECTION" in
-            'Seeed XIAO RP2350') id=xiao ;;
-            'Raspberry Pi Pico 2') id=pico2 ;;
-            'Raspberry Pi Pico 2 W') id=pico2w ;;
-            'Waveshare RP2350-Zero') id=zero ;;
-            *) echo "Unsupported board: $BOARD_SELECTION" >&2; exit 1 ;;
-          esac
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-      - name: Validate scripts
-        run: bash -n scripts/resolve.sh scripts/build.sh scripts/verify.sh
-      - name: Resolve signed stable tag
-        id: resolve
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUESTED_VERSION: ${{ inputs.version }}
-        run: bash scripts/resolve.sh
-      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa
-      - name: Build and validate
-        env:
-          BOARD_ID: ${{ steps.board.outputs.id }}
-          STRICT_CONFIG: ${{ inputs.strict_config }}
-          STRONG_PIN: ${{ inputs.strong_pin }}
-          PQC: ${{ inputs.pqc == true }}
-          ALWAYS_UV: ${{ inputs.always_uv == true }}
-          STRICT_UP: ${{ inputs.strict_up == true }}
-          FIPS: ${{ inputs.fips == true }}
-          REBUILD: ${{ inputs.rebuild }}
-        run: bash scripts/build.sh
-      - name: Package build ZIP
-        id: package
-        env:
-          TAG: ${{ steps.resolve.outputs.tag }}
-          BOARD_ID: ${{ steps.board.outputs.id }}
-        run: |
-          set -euo pipefail
-          base="rs-key-$TAG-$BOARD_ID"
-          raw="$base-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
-          verified="$base-verified-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.zip"
-          (cd dist && zip -q -r "../$raw" .)
-          unzip -tq "$raw"
-          printf 'raw_name=%s\nverified_name=%s\n' "$raw" "$verified" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        id: upload
-        with:
-          path: ${{ steps.package.outputs.raw_name }}
-          archive: false
-          if-no-files-found: error
-          retention-days: 30
-  attest:
-    needs: build
-    runs-on: ubuntu-latest
-    outputs:
-      artifact_id: ${{ steps.upload.outputs.artifact-id }}
     permissions:
       contents: read
       id-token: write
       attestations: write
+    uses: ./.github/workflows/firmware.yml
+    with:
+      version: ${{ inputs.version }}
+      board: ${{ inputs.board }}
+      strict_config: ${{ inputs.strict_config }}
+      strong_pin: ${{ inputs.strong_pin }}
+      pqc: ${{ inputs.pqc }}
+      always_uv: ${{ inputs.always_uv }}
+      strict_up: ${{ inputs.strict_up }}
+      fips: ${{ inputs.fips }}
+      rebuild: ${{ inputs.rebuild }}
+      include_elf: ${{ inputs.include_elf }}
+  release:
+    if: inputs.publish
+    needs: build
+    concurrency:
+      group: rs-key-releases
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: read
+      actions: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
           path: incoming
           skip-decompress: true
-      - name: Extract and check build ZIP
-        env:
-          ZIP_NAME: ${{ needs.build.outputs.raw_name }}
-        run: |
-          set -euo pipefail
-          unzip -tq "incoming/$ZIP_NAME"
-          unzip -q "incoming/$ZIP_NAME" -d dist
-          cd dist
-          sha256sum -c SHA256SUMS
-      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
-        id: attest
-        with:
-          subject-path: |
-            dist/firmware.elf
-            dist/firmware.uf2
-            dist/rsk-wipe.elf
-      - name: Save attestation bundle
-        env:
-          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
-        run: cp "$BUNDLE" dist/build-provenance.intoto.jsonl
-      - name: Package verified ZIP
-        env:
-          ZIP_NAME: ${{ needs.build.outputs.verified_name }}
-        run: |
-          set -euo pipefail
-          (cd dist && zip -q -r "../$ZIP_NAME" .)
-          unzip -tq "$ZIP_NAME"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        id: upload
-        with:
-          path: ${{ needs.build.outputs.verified_name }}
-          archive: false
-          if-no-files-found: error
-          retention-days: 30
-  release:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
-    needs: [build, attest]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      attestations: read
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        with:
-          artifact-ids: ${{ needs.attest.outputs.artifact_id }}
-          path: incoming
-          skip-decompress: true
-      - name: Verify and create draft release
+      - name: Verify packages and stage release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
+          COMMIT: ${{ needs.build.outputs.commit }}
           BOARD_ID: ${{ needs.build.outputs.board }}
-          ZIP_NAME: ${{ needs.build.outputs.verified_name }}
-        run: |
-          set -euo pipefail
-          unzip -tq "incoming/$ZIP_NAME"
-          unzip -q "incoming/$ZIP_NAME" -d dist
-          cd dist
-          sha256sum -c SHA256SUMS
-          gh attestation verify firmware.uf2 --repo "$GITHUB_REPOSITORY"
-          gh attestation verify firmware.elf --repo "$GITHUB_REPOSITORY"
-          gh attestation verify rsk-wipe.elf --repo "$GITHUB_REPOSITORY"
-          release="custom-$TAG-$BOARD_ID-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          printf 'Unofficial custom build. See build-info.json and upstream-source.tar.gz. No hardware testing or Secure Boot signing was performed.\n' > notes.txt
-          gh release create "$release" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "$release" --notes-file notes.txt "../incoming/$ZIP_NAME"
+          RELEASE_MODE: Draft
+          OPTIONS: ${{ toJSON(inputs) }}
+        run: python3 scripts/release.py
