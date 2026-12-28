@@ -28,14 +28,16 @@ Open [Build All Firmware](https://github.com/jimmyorz/RS-Key-custom-build/action
 
 Release dates use Asia/Taipei at packaging time. For example, `RS-Key v0.5.1 — 20261229` uses tag `v0.5.1-20261229`. Repeated releases for the same version that day append `-rc1`, `-rc2`, etc. These are build counters, not prereleases. Existing tags and drafts reserve names. If uploading fails, inspect the incomplete draft before retrying. Single-board drafts use a separate board suffix and keep the full verified ZIP.
 
+Release ZIPs use `rs-key-<version>-<board>-<YYYYMMDD>[-rcN].zip` for both workflows. For example, a second XIAO build that day uses `rs-key-v0.5.1-xiao-rp2350-2mb-20261229-rc1.zip`.
+
 All-board release assets (example):
 
 ```text
-rs-key-v0.5.1-20261229-xiao.zip
-rs-key-v0.5.1-20261229-pico2.zip
-rs-key-v0.5.1-20261229-pico2w.zip
-rs-key-v0.5.1-20261229-zero.zip
-rs-key-v0.5.1-20261229-upstream-source.tar.gz
+rs-key-v0.5.1-xiao-rp2350-2mb-20261229.zip
+rs-key-v0.5.1-pico2-20261229.zip
+rs-key-v0.5.1-pico2w-20261229.zip
+rs-key-v0.5.1-waveshare-rp2350-zero-20261229.zip
+rs-key-v0.5.1-upstream-source-20261229.tar.gz
 SHA256SUMS
 ```
 
@@ -45,12 +47,12 @@ No fork synchronization or local compiler is needed. Review upstream release not
 
 ## Boards
 
-| Actions option | Board | Flash | KVMAIN | LED | Presence |
+| Board ID | Board | Flash | KVMAIN | LED | Presence |
 |---|---|---|---|---|---|
-| Seeed XIAO RP2350 | Seeed XIAO RP2350 | 2 MiB | 896 KiB | WS2812 GPIO22, GRB, power GPIO23; GPIO25 user LED held off | BOOTSEL |
-| Raspberry Pi Pico 2 | Raspberry Pi Pico 2 (non-W) | 4 MiB | 1408 KiB | GPIO25 | BOOTSEL |
-| Raspberry Pi Pico 2 W | Raspberry Pi Pico 2 W (hardware unverified) | 4 MiB | 1408 KiB | Disabled (CYW43439) | BOOTSEL |
-| Waveshare RP2350-Zero | Waveshare RP2350-Zero (4 MiB) | 4 MiB | 1408 KiB | WS2812 GPIO16, RGB | BOOTSEL |
+| `xiao-rp2350-2mb` | Seeed XIAO RP2350 | 2 MiB | 896 KiB | WS2812 GPIO22, GRB, power GPIO23; GPIO25 user LED held off | BOOTSEL |
+| `pico2` | Raspberry Pi Pico 2 (non-W) | 4 MiB | 1408 KiB | GPIO25 | BOOTSEL |
+| `pico2w` | Raspberry Pi Pico 2 W (hardware unverified) | 4 MiB | 1408 KiB | Disabled (CYW43439) | BOOTSEL |
+| `waveshare-rp2350-zero` | Waveshare RP2350-Zero (4 MiB) | 4 MiB | 1408 KiB | WS2812 GPIO16, RGB | BOOTSEL |
 
 Seeed XIAO RP2350 is the primary and default board and uses the existing upstream `seeed-xiao` board configuration.
 
@@ -87,12 +89,12 @@ Every successful build and attestation produces two explicitly named ZIP files. 
 Example (illustrative filenames using the first build's run identifiers):
 
 ```text
-rs-key-v0.5.0-xiao-47654582654-1.zip
-rs-key-v0.5.0-xiao-verified-47654582654-1.zip
+rs-key-v0.5.0-xiao-rp2350-2mb-47654582654-1.zip
+rs-key-v0.5.0-xiao-rp2350-2mb-verified-47654582654-1.zip
 ```
 
 - `version`: upstream release tag, including the leading `v`.
-- `board`: internal board ID (`xiao`, `pico2`, `pico2w`, or `zero`).
+- `board`: internal board ID (`xiao-rp2350-2mb`, `pico2`, `pico2w`, or `waveshare-rp2350-zero`).
 - `verified`: the package includes GitHub build provenance; it is not a hardware test or a certification.
 - `run-id`: GitHub's unique workflow run ID, not a timestamp.
 - `attempt`: the build's run attempt, starting at 1 and increasing when the run is rerun.

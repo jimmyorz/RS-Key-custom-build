@@ -11,8 +11,8 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-BOARDS = {"xiao": "Seeed XIAO RP2350", "pico2": "Raspberry Pi Pico 2",
-          "pico2w": "Raspberry Pi Pico 2 W", "zero": "Waveshare RP2350-Zero"}
+BOARDS = {"xiao-rp2350-2mb": "Seeed XIAO RP2350", "pico2": "Raspberry Pi Pico 2",
+          "pico2w": "Raspberry Pi Pico 2 W", "waveshare-rp2350-zero": "Waveshare RP2350-Zero"}
 FEATURES = {"strict_config": "strict-config", "strong_pin": "strong-pin",
             "pqc": "advertise-pqc", "always_uv": "always-uv",
             "strict_up": "strict-up", "fips": "fips-profile"}
@@ -119,9 +119,13 @@ def main():
                         "--jq", f".[].{field}").splitlines())
     tag = next_tag(base, taken)
     title = f"RS-Key {version} — {tag[len(version)+1:]}"
-    for path in list(out.iterdir()):
-        suffix = path.name if all_boards else "verified.zip"
-        path.rename(out / f"rs-key-{tag}-{suffix}")
+    stamp = f"{today:%Y%m%d}" + tag[len(base):]
+    assets = {board: f"rs-key-{version}-{board}-{stamp}.zip" for board in boards}
+    for board, filename in assets.items():
+        (out / f"{board}.zip").rename(out / filename)
+    if all_boards:
+        source_name = f"rs-key-{version}-upstream-source-{stamp}.tar.gz"
+        (out / SOURCE).rename(out / source_name)
     (out / "SHA256SUMS").write_bytes(manifest({p.name: p.read_bytes() for p in out.iterdir()}))
     url = f"https://github.com/{repo}"
     upstream = "https://github.com/RS-Key/RS-Key"
@@ -140,10 +144,10 @@ def main():
         *[f"| {label} | {'Enabled' if opts[key] else 'Disabled'} |" for key, label in LABELS.items()],
         "", "### Downloads", "", "| Board | Flash | Package |", "|---|---|---|"]
     for board, label in boards.items():
-        name = f"rs-key-{tag}-{board if all_boards else 'verified'}.zip"
-        notes.append(f"| {label} | {2 if board=='xiao' else 4} MiB | {link(name)} |")
+        name = assets[board]
+        notes.append(f"| {label} | {2 if board=='xiao-rp2350-2mb' else 4} MiB | {link(name)} |")
     if all_boards:
-        notes += ["", "Shared upstream source: " + link(f"rs-key-{tag}-{SOURCE}")]
+        notes += ["", "Shared upstream source: " + link(source_name)]
     notes += ["", "### Verification", "",
               "GitHub-verified upstream tag, storage and SRAM checks, checksums and build provenance passed.",
               "Rebuild comparison passed." if opts["rebuild"] else "Rebuild comparison was disabled.",

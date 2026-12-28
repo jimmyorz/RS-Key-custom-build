@@ -69,10 +69,10 @@ jobs:
           BOARD_SELECTION: ${{ inputs.board }}
         run: |
           case "$BOARD_SELECTION" in
-            'Seeed XIAO RP2350') id=xiao ;;
+            'Seeed XIAO RP2350') id=xiao-rp2350-2mb ;;
             'Raspberry Pi Pico 2') id=pico2 ;;
             'Raspberry Pi Pico 2 W') id=pico2w ;;
-            'Waveshare RP2350-Zero') id=zero ;;
+            'Waveshare RP2350-Zero') id=waveshare-rp2350-zero ;;
             *) echo "Unsupported board: $BOARD_SELECTION" >&2; exit 1 ;;
           esac
           echo "id=$id" >> "$GITHUB_OUTPUT"

@@ -4,10 +4,10 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root/upstream"
 case "$BOARD_ID" in
-  xiao) board=seeed-xiao; flash=2M; kv=896K; start=00100000; end=00200000; led=ws2812; pin=22; order=grb; power=23; usr=25 ;;
+  xiao-rp2350-2mb) board=seeed-xiao; flash=2M; kv=896K; start=00100000; end=00200000; led=ws2812; pin=22; order=grb; power=23; usr=25 ;;
   pico2) board=""; flash=4M; kv=1408K; start=00280000; end=00400000; led=gpio; pin=25; order=rgb; power=none; usr=none ;;
   pico2w) board=""; flash=4M; kv=1408K; start=00280000; end=00400000; led=none; pin=""; order=rgb; power=none; usr=none ;;
-  zero) board=""; flash=4M; kv=1408K; start=00280000; end=00400000; led=ws2812; pin=16; order=rgb; power=none; usr=none ;;
+  waveshare-rp2350-zero) board=""; flash=4M; kv=1408K; start=00280000; end=00400000; led=ws2812; pin=16; order=rgb; power=none; usr=none ;;
   *) echo "Unknown board" >&2; exit 1 ;;
 esac
 features=()
